@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Bot Board: a single-file Kanban command board for multi-bot AI setups. Sample data only.">
+<title>Bot Board (demo)</title>
+<script>
+/* ============================================================
+   BOARD DATA: the one block to edit. Replace these sample cards with your own.
+   Times are ISO with an offset. col: reminders | waiting | progress | blocked | done.
+   created: when the card was made (shown top-left as mm/dd/yy and used for sorting).
+   id must stay stable: Snooze / Dismiss are saved in localStorage under it.
+   since = when it started waiting; sinceBefore = only an upper bound is known.
+   Sample cards below are fictional.
+   ============================================================ */
+const BOARD = {
+  "updated": "2026-12-17T08:00:00-06:00",
+  "cards": [
+    {
+      "id": "demo-weekly-sync",
+      "created": "2026-11-18T09:00:00-06:00",
+      "bot": "Chief",
+      "group": "work",
+      "col": "reminders",
+      "title": "Weekly team sync notes",
+      "summary": "Recurring reminder to capture action items after the weekly team sync and share them with the group.",
+      "context": [
+        "This repeats each week until you take it off the board."
+      ],
+      "next": "Add notes after the next sync, or dismiss if the habit is already covered elsewhere.",
+      "schedule": "Thu 9:30 AM"
+    },
+    {
+      "id": "demo-monthly-goals",
+      "created": "2026-12-01T08:00:00-06:00",
+      "bot": "Research bot",
+      "group": "personal",
+      "col": "reminders",
+      "title": "Review monthly goals",
+      "summary": "A first-of-the-month prompt to review personal goals and drop anything that is no longer useful.",
+      "context": [
+        "Kept short on purpose so it is easy to clear."
+      ],
+      "next": "Spend a few minutes on the list, then mark this done for the month.",
+      "schedule": "1st of the month, 8:00 AM"
+    },
+    {
+      "id": "demo-thank-you",
+      "created": "2026-12-10T14:30:00-06:00",
+      "bot": "Chief",
+      "group": "side",
+      "col": "reminders",
+      "title": "Send thank-you notes after the advisory call",
+      "summary": "Follow up with a short thank-you after the quarterly advisory conversation.",
+      "context": [
+        "The board keeps this visible until you say it is done."
+      ],
+      "next": "Write the notes, or snooze until after the next call.",
+      "schedule": "After each quarterly call"
+    },
+    {
+      "id": "demo-vendor-proposal",
+      "created": "2026-12-02T11:00:00-06:00",
+      "bot": "Chief",
+      "group": "work",
+      "col": "waiting",
+      "title": "Review vendor proposal",
+      "summary": "A vendor sent a proposal for a tooling upgrade. It is waiting on a yes, a no, or a request for changes.",
+      "context": [
+        "Sample card only. No real vendor or amount is listed."
+      ],
+      "next": "Read the proposal and say whether to move forward.",
+      "since": "2026-12-02T11:00:00-06:00"
+    },
+    {
+      "id": "demo-flow-signoff",
+      "created": "2026-12-01T11:30:00-06:00",
+      "bot": "Dev bot",
+      "group": "work",
+      "col": "waiting",
+      "title": "Sign off on the product flow chart",
+      "summary": "The rebuild of the intake flow is ready for a review. Open questions are numbered in the project chat.",
+      "context": [
+        "Approve it, or reply with changes by number."
+      ],
+      "next": "Leave a decision in the project chat.",
+      "since": "2026-12-01T11:30:00-06:00"
+    },
+    {
+      "id": "demo-renew-sub",
+      "created": "2026-11-28T09:00:00-06:00",
+      "bot": "Inbox bot",
+      "group": "business",
+      "col": "waiting",
+      "money": true,
+      "title": "Renew software subscription",
+      "summary": "The yearly license comes up for renewal this month. Confirm it or let it lapse before the deadline.",
+      "context": [
+        "This is a sample billing reminder, not a real invoice."
+      ],
+      "next": "Confirm the renewal or cancel before the due date.",
+      "since": "2026-11-28T09:00:00-06:00",
+      "due": "2026-12-12T17:00:00-06:00"
+    },
+    {
+      "id": "demo-shortlist",
+      "created": "2026-12-04T08:15:00-06:00",
+      "bot": "Research bot",
+      "group": "personal",
+      "col": "waiting",
+      "title": "Pick a topic for the newsletter",
+      "summary": "Three topic ideas for the monthly newsletter are ready to review. Nothing has been published.",
+      "context": [
+        "Sample ideas only; no real drafts are included."
+      ],
+      "next": "Choose a topic, or ask for more ideas.",
+      "since": "2026-12-04T08:15:00-06:00"
+    },
+    {
+      "id": "demo-onboarding",
+      "created": "2026-12-08T10:00:00-06:00",
+      "bot": "Inbox bot",
+      "group": "work",
+      "col": "waiting",
+      "title": "Approve the new onboarding checklist",
+      "summary": "A draft checklist for new teammates is ready. It stays in review until you approve it.",
+      "context": [
+        "Covers accounts, equipment, and a first-week plan."
+      ],
+      "next": "Approve the draft or send edits.",
+      "since": "2026-12-03T14:20:00-06:00"
+    },
+    {
+      "id": "demo-field-audit",
+      "created": "2026-11-24T13:00:00-06:00",
+      "bot": "Dev bot",
+      "group": "work",
+      "col": "progress",
+      "title": "Field audit of the intake form",
+      "summary": "The development bot is checking required fields on the intake form and flagging gaps as it goes.",
+      "context": [
+        "Work is underway. No production change starts until you review the findings."
+      ],
+      "next": "Wait for the audit summary, then decide which fixes to start.",
+      "since": "2026-12-05T09:00:00-06:00"
+    },
+    {
+      "id": "demo-conference-brief",
+      "created": "2026-12-07T15:45:00-06:00",
+      "bot": "Research bot",
+      "group": "business",
+      "col": "progress",
+      "title": "Draft the conference briefing",
+      "summary": "A one-page briefing for an upcoming industry conference is in progress.",
+      "context": [
+        "Outline is done; examples and timing still need a pass."
+      ],
+      "next": "Review the draft when it lands, then mark any changes.",
+      "since": "2026-12-04T16:00:00-06:00",
+      "due": "2026-12-09T12:00:00-06:00"
+    },
+    {
+      "id": "demo-legal-review",
+      "created": "2026-11-30T16:20:00-06:00",
+      "bot": "Chief",
+      "group": "side",
+      "col": "blocked",
+      "title": "Waiting on legal review of the contract draft",
+      "summary": "The contract draft cannot move forward until outside counsel finishes the review.",
+      "context": [
+        "No further action on this page until that review comes back."
+      ],
+      "next": "Follow up if the review has not arrived by the end of the week.",
+      "since": "2026-12-01T10:00:00-06:00"
+    },
+    {
+      "id": "demo-staging-pause",
+      "created": "2026-12-11T09:10:00-06:00",
+      "bot": "Dev bot",
+      "group": "work",
+      "col": "blocked",
+      "title": "Staging deploy paused until test data lands",
+      "summary": "The staging release is ready, but it is blocked on a fresh set of anonymized test records.",
+      "context": [
+        "The deploy script is written. It will not run until the sample data is in place."
+      ],
+      "next": "Unblock once the test data is available.",
+      "since": "2026-12-03T13:45:00-06:00"
+    },
+    {
+      "id": "demo-night-mode",
+      "created": "2026-12-09T12:00:00-06:00",
+      "bot": "Dev bot",
+      "group": "work",
+      "col": "done",
+      "title": "Night-mode mockups delivered",
+      "summary": "Night-mode mockups were delivered and reviewed. This item is closed.",
+      "context": [
+        "Kept here as an example of the Done this week column."
+      ],
+      "next": "Nothing needed.",
+      "since": "2026-12-01T12:00:00-06:00"
+    },
+    {
+      "id": "demo-sync-time",
+      "created": "2026-11-20T10:30:00-06:00",
+      "bot": "Chief",
+      "group": "work",
+      "col": "done",
+      "title": "Confirmed the weekly team sync time",
+      "summary": "The weekly sync time was confirmed with the team and added to the calendar.",
+      "context": [
+        "Invites already went out."
+      ],
+      "next": "Nothing needed.",
+      "since": "2026-12-02T09:30:00-06:00"
+    },
+    {
+      "id": "demo-expense-report",
+      "created": "2026-12-03T17:00:00-06:00",
+      "bot": "Inbox bot",
+      "group": "business",
+      "col": "done",
+      "title": "Filed the quarterly expense report",
+      "summary": "The quarterly expense report was filed and acknowledged.",
+      "context": [
+        "Sample completed work only."
+      ],
+      "next": "Nothing needed.",
+      "since": "2026-12-03T17:10:00-06:00"
+    },
+    {
+      "id": "demo-checkup",
+      "created": "2026-12-14T11:00:00-06:00",
+      "bot": "Research bot",
+      "group": "personal",
+      "col": "done",
+      "title": "Set the annual checkup reminder",
+      "summary": "A reminder for the annual checkup is now on the calendar.",
+      "context": [
+        "No appointment details are included in this demo."
+      ],
+      "next": "Nothing needed.",
+      "since": "2026-12-04T11:00:00-06:00"
+    }
+  ]
+};
+</script>
+<style>
+:root, [data-theme="dark"] {
+  /* Night: true black page; blue-gray layers from the bookmarks dashboard (#141c33 / #1b2544 / #2e3b63) */
+  --bg:#000000; --panel:#0f1526; --panel2:#1b2544; --edge:#232d48; --cardEdge:#34436b;
+  --ink:#f5f3ec; --dim:#aab0c9; --faint:#7f87a6;
+  --gold:#f2c230; --goldSoft:rgba(242,194,48,0.15); --goldInk:#f2c230;
+  --red:#d1262c; --redSoft:rgba(209,38,44,0.20); --dangerInk:#ff8b8f; --dangerBtn:#ffb3b5;
+  --scrim:rgba(0,0,0,0.7);
+  color-scheme: dark;
+}
+[data-theme="light"] {
+  --bg:#d6dde8; --panel:#e1e7f0; --panel2:#eef2f7; --edge:#c4cddb; --cardEdge:#b9c4d6;
+  --ink:#121622; --dim:#3b4254; --faint:#646b7e;
+  --gold:#f2c230; --goldSoft:rgba(242,194,48,0.22); --goldInk:#7a5800;
+  --red:#c4161c; --redSoft:rgba(196,22,28,0.10); --dangerInk:#b0121a; --dangerBtn:#a3121a;
+  --scrim:rgba(18,22,34,0.35);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin:0; padding:0; height:100%; overflow:hidden; }
+body {
+  background:var(--bg); color:var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+  --font: 13px; --img: 40px;
+}
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+#app { height:100vh; width:100vw; display:flex; flex-direction:column; padding:10px 10px 8px; gap:10px; }
+header { position:relative; padding-right:330px; flex-shrink:0; display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; border-bottom:1px solid var(--edge); padding-bottom:10px; }
+.title { font-weight:700; font-size:22px; letter-spacing:-0.01em; display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+.count { font-size:12.5px; color:var(--goldInk); font-weight:500; border:1px solid var(--goldSoft); background:var(--goldSoft); padding:2px 8px; border-radius:3px; }
+.sub { color:var(--dim); font-size:12px; margin-top:3px; }
+.controls { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.seg { display:flex; align-items:center; gap:2px; background:var(--panel); border:1px solid var(--edge); border-radius:4px; padding:2px 3px 2px 9px; }
+.seg .lbl { font-size:11px; color:var(--faint); margin-right:4px; }
+.seg .pm { background:transparent; border:none; color:var(--ink); font-size:15px; line-height:1; padding:3px 8px; cursor:pointer; }
+.btn { background:var(--panel); border:1px solid var(--edge); color:var(--ink); padding:6px 12px; border-radius:4px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap; }
+.btn.small { padding:3px 8px; }
+.btn.active { background:var(--panel2); border-color:var(--gold); color:var(--goldInk); }
+.btn.primary { background:var(--gold); border-color:var(--gold); color:#1a1611; }
+.btn.danger { background:var(--redSoft); border-color:var(--red); color:var(--dangerBtn); }
+#topRight { position:absolute; top:0; right:0; display:flex; align-items:center; gap:8px; }
+#refreshIn { width:74px; background:var(--panel2); border:1px solid var(--edge); color:var(--ink); border-radius:3px; padding:3px 6px; font-size:12.5px; text-align:center; outline:none; }
+#refreshIn:focus { border-color:var(--gold); }
+#refreshIn.bad { border-color:var(--red); color:var(--dangerInk); }
+#refreshLeft { font-size:11px; color:var(--faint); min-width:64px; text-align:right; margin-left:4px; white-space:nowrap; }
+#refreshLeft.paused { color:var(--goldInk); }
+#reloadNow { font-size:16px; }
+@media (max-width: 1000px) { header { padding-right:0; padding-top:48px; } }
+#nightBtn { flex-shrink:0; width:40px; height:40px; border-radius:50%; border:2px solid var(--gold); background:var(--panel2); color:var(--goldInk); font-size:20px; line-height:1; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
+#nightBtn:hover { background:var(--goldSoft); }
+#demoBanner { flex-shrink:0; font-size:12px; color:var(--dim); background:var(--panel); border:1px solid var(--edge); border-radius:4px; padding:6px 10px; }
+#toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%) translateY(20px); opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; background:var(--panel2); color:var(--ink); border:1px solid var(--gold); border-radius:6px; padding:9px 14px; font-size:12.5px; z-index:50; max-width:90vw; box-shadow:0 6px 24px rgba(0,0,0,.35); }
+#toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+#nightBtn .auto { position:absolute; bottom:-4px; right:-6px; font-size:8px; font-weight:700; letter-spacing:0.04em; background:var(--gold); color:#1a1611; border-radius:3px; padding:0 3px; }
+.groups { display:flex; gap:4px; flex-wrap:wrap; }
+#q { background:var(--panel); border:1px solid var(--edge); color:var(--ink); padding:7px 11px; border-radius:4px; font-size:12.5px; width:220px; max-width:100%; outline:none; }
+#q:focus { border-color:var(--gold); }
+.banner { flex-shrink:0; font-size:12px; color:var(--goldInk); background:var(--goldSoft); border:1px solid var(--gold); border-radius:4px; padding:6px 10px; }
+#board { flex:1 1 auto; min-height:0; width:100%; display:grid; grid-template-columns:repeat(5, minmax(220px, 1fr)); grid-template-rows:minmax(0,1fr); gap:10px; overflow-x:auto; overflow-y:hidden; }
+.col { min-width:0; min-height:0; background:var(--panel); border:1px solid var(--edge); border-radius:8px; display:flex; flex-direction:column; }
+.colhead { padding:10px 12px; display:flex; justify-content:space-between; align-items:center; border-radius:7px 7px 0 0; flex-shrink:0; }
+.colhead .n { font-weight:700; font-size:13.5px; }
+.colhead .c { font-size:11.5px; opacity:0.85; }
+.colbody { padding:8px; overflow-y:auto; overflow-x:hidden; display:flex; flex-direction:column; gap:8px; flex:1 1 auto; min-height:0; }
+.empty { color:var(--faint); font-size:12px; text-align:center; padding:24px 8px; }
+.card { position:relative; flex-shrink:0; background:var(--panel2); border:1px solid var(--cardEdge); box-shadow:0 1px 2px rgba(0,0,0,0.25); border-left-width:4px; border-radius:5px; cursor:pointer; overflow:hidden; padding-bottom:10px; }
+.card:hover, .card:focus { border-color:var(--gold); outline:none; }
+.card.faded { opacity:0.75; }
+.card.snoozed { opacity:0.58; border-style:dashed; border-left-style:solid; }
+.card.snoozed:hover, .card.snoozed:focus { opacity:0.88; }
+.card-head { display:flex; justify-content:space-between; align-items:center; padding:7px 8px 0 10px; gap:8px; }
+.card .cdate { font-size:calc(var(--font) - 2.5px); color:var(--faint); font-weight:600; letter-spacing:0.02em; line-height:1; white-space:nowrap; }
+.card-btns { display:flex; align-items:center; gap:7px; flex-shrink:0; }
+.cbtn { width:26px; height:26px; padding:0; border-radius:4px; border:1px solid var(--cardEdge); background:var(--panel); color:var(--dim); font-size:11px; font-weight:700; line-height:1; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; transition:background 0.12s, border-color 0.12s, color 0.12s; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
+.cbtn-snooze:hover, .cbtn-snooze:focus-visible { background:var(--goldSoft); border-color:var(--gold); color:var(--goldInk); outline:none; }
+.cbtn-snooze.active { background:var(--goldSoft); border-color:var(--gold); color:var(--goldInk); }
+.cbtn-dismiss { font-size:12px; }
+.cbtn-dismiss:hover, .cbtn-dismiss:focus-visible { background:var(--redSoft); border-color:var(--red); color:var(--dangerBtn); outline:none; }
+.card .top { display:flex; gap:9px; padding:6px 10px 0 10px; align-items:center; }
+.thumb { width:var(--img); height:var(--img); flex-shrink:0; border-radius:4px; overflow:hidden; border:1px solid var(--edge); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; font-size:calc(var(--img) * 0.36); }
+.thumb img { width:100%; height:100%; object-fit:contain; display:block; }
+.noimg .thumb { display:none; }
+.card .who { flex:1; min-width:0; }
+.card .bot { font-weight:700; font-size:calc(var(--font) + 0.5px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.card .meta { font-size:calc(var(--font) - 2px); color:var(--faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tags { display:flex; gap:5px; margin-top:4px; flex-wrap:wrap; }
+.tag { font-size:9px; letter-spacing:0.06em; padding:1px 5px; border-radius:3px; border:1px solid; }
+.tag.urgent { background:var(--redSoft); color:var(--dangerInk); border-color:var(--red); }
+.tag.money { background:var(--goldSoft); color:var(--goldInk); border-color:var(--gold); }
+.tag.hid { background:var(--panel); color:var(--dim); border-color:var(--edge); }
+.tag.snoozed-tag { background:var(--goldSoft); color:var(--goldInk); border-color:var(--gold); }
+.card .body { font-size:var(--font); line-height:1.45; color:var(--dim); margin:9px 10px 0; padding-top:8px; border-top:1px solid var(--cardEdge); }
+.card .ttl { color:var(--ink); font-weight:600; margin-bottom:2px; }
+.card .sum { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.card .due { margin-top:4px; font-size:calc(var(--font) - 2.5px); color:var(--faint); }
+.card .due.soon { color:var(--dangerInk); }
+#scrim { position:fixed; inset:0; background:var(--scrim); display:none; justify-content:flex-end; z-index:10; }
+#scrim.open { display:flex; }
+#drawer { width:460px; max-width:100%; height:100%; background:var(--panel); border-left:1px solid var(--edge); overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:12px; font-size:13.5px; line-height:1.5; }
+.dhead { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
+.dhead .l { display:flex; gap:10px; align-items:center; min-width:0; }
+.dhead .thumb { width:40px; height:40px; font-size:14px; }
+.dhead .crumb { font-size:11px; color:var(--faint); }
+.dhead .dt { font-weight:700; font-size:17px; color:var(--ink); }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.note { font-size:11.5px; color:var(--dim); }
+.facts { display:flex; gap:14px; flex-wrap:wrap; font-size:11.5px; color:var(--dim); }
+.d-ctx { margin:0; padding-left:18px; color:var(--dim); display:flex; flex-direction:column; gap:4px; }
+.next { background:var(--panel2); border:1px solid var(--cardEdge); border-left:3px solid var(--gold); border-radius:4px; padding:8px 10px; }
+.next .k { font-size:10.5px; color:var(--goldInk); letter-spacing:0.06em; margin-bottom:2px; }
+.srcs { display:flex; flex-direction:column; gap:5px; }
+.srcs .k { font-size:10.5px; color:var(--faint); letter-spacing:0.06em; }
+a.lnk { color:var(--goldInk); text-decoration:none; font-weight:500; }
+a.lnk:hover { text-decoration:underline; }
+a.lnk .site { color:var(--faint); font-size:11px; }
+.chat { display:flex; flex-direction:column; gap:6px; border-top:1px solid var(--edge); padding-top:10px; }
+.chat a { font-size:14px; font-weight:600; }
+.chat .fine { font-size:11.5px; color:var(--faint); }
+.dismiss { margin-top:auto; padding-top:6px; }
+.dismiss .fine { font-size:11px; color:var(--faint); }
+
+.pill { font-size:9px; letter-spacing:0.06em; padding:1px 5px; border-radius:3px; border:1px solid; }
+.pill.sent { background:rgba(112,173,71,0.18); color:var(--ink); border-color:#70AD47; }
+.pill.queued { background:var(--goldSoft); color:var(--goldInk); border-color:var(--gold); }
+.pill.failed { background:var(--redSoft); color:var(--dangerInk); border-color:var(--red); }
+#chiefPill { font-size:11px; padding:3px 8px; }
+.acts { display:flex; flex-direction:column; gap:10px; border-top:1px solid var(--edge); padding-top:10px; }
+.acts .k { font-size:10.5px; color:var(--faint); letter-spacing:0.06em; }
+.acts .row select, .acts textarea { background:var(--panel2); border:1px solid var(--edge); color:var(--ink); border-radius:4px; font:inherit; font-size:12.5px; outline:none; }
+.acts select { padding:5px 8px; }
+.acts textarea { width:100%; min-height:54px; padding:7px 9px; resize:vertical; }
+.acts textarea:focus, .acts select:focus { border-color:var(--gold); }
+.acts .fine { font-size:11px; color:var(--faint); }
+.acts .sendrow { display:flex; gap:8px; align-items:center; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div id="topRight">
+      <div class="seg" id="refreshSeg" title="Auto-reload interval (hh:mm:ss). 00:00:00 turns it off. Minimum 00:00:30.">
+        <span class="lbl mono">Refresh</span>
+        <input id="refreshIn" class="mono" inputmode="numeric" maxlength="8" spellcheck="false" autocomplete="off" aria-label="Refresh interval hh:mm:ss">
+        <span id="refreshLeft" class="mono"></span>
+        <button class="pm" id="reloadNow" type="button" title="Reload now" aria-label="Reload now">⟳</button>
+      </div>
+      <button id="nightBtn" type="button" aria-label="Switch day / night" title="Tap: switch Day / Night · long-press: back to Auto"></button>
+    </div>
+    <div>
+      <div class="title">Bot Board <span class="count mono" id="count"></span></div>
+      <div class="sub mono" id="sub"></div>
+    </div>
+    <div class="controls">
+      <div class="seg" title="Theme"><span class="lbl mono">Theme</span>
+        <button class="btn small" data-theme-btn="auto">Auto</button>
+        <button class="btn small" data-theme-btn="light">Light</button>
+        <button class="btn small" data-theme-btn="dark">Dark</button>
+      </div>
+      <div class="seg"><span class="lbl mono">Text</span>
+        <button class="pm" title="Text smaller" data-bump="font" data-d="-1">−</button>
+        <button class="pm" title="Text larger" data-bump="font" data-d="1">+</button>
+      </div>
+      <div class="seg"><span class="lbl mono">Image</span>
+        <button class="pm" title="Image smaller" data-bump="img" data-d="-8">−</button>
+        <button class="pm" title="Image larger" data-bump="img" data-d="8">+</button>
+      </div>
+      <div class="seg" title="Sort cards by date created"><span class="lbl mono">Sort</span>
+        <button class="btn small" id="sortBtn" type="button" title="Toggle date sort: Oldest first / Newest first">Oldest ↑</button>
+      </div>
+      <input id="q" class="mono" placeholder="search bot, title or text…" autocomplete="off">
+      <div class="groups" id="groups"></div>
+      <button class="btn" id="today" title="Due today, urgent, and reminders">Today</button>
+      <button class="btn" id="hiddenBtn" title="Show dismissed cards">Hidden (0)</button>
+      <button class="btn" id="msgChief" title="Send Chief a message about the board as a whole">Message Chief</button>
+      <span class="pill mono sent" id="chiefPill" style="display:none"></span>
+    </div>
+  </header>
+  <div class="banner mono" id="demoBanner">Demo with sample data. Buttons work in your browser only (saved in localStorage); in your own board they can post to your bot's webhook.</div>
+  <div class="banner mono" id="banner" style="display:none">Showing dismissed cards only. Open one to restore it. Click Hidden again to go back.</div>
+  <div id="board"></div>
+</div>
+<div id="scrim"><div id="drawer"></div></div>
+<div id="toast" class="mono" role="status" aria-live="polite"></div>
+
+<script>
+const COLS = [
+  { key: "reminders", label: "Reminders", color: "#ED7D31", ink: "#1a1611" },
+  { key: "waiting", label: "Waiting on me", color: "#f2c230", ink: "#1a1611" },
+  { key: "progress", label: "In progress", color: "#4472C4", ink: "#ffffff" },
+  { key: "blocked", label: "Blocked", color: "#C00000", ink: "#ffffff" },
+  { key: "done", label: "Done this week", color: "#70AD47", ink: "#10210a" },
+];
+const GROUPS = {
+  work: { label: "Work", color: "#1D3F8F" },
+  personal: { label: "Personal", color: "#7B4FC9" },
+  business: { label: "Business", color: "#2F6FDE" },
+  side: { label: "Side project", color: "#8B5A2B" },
+};
+const GROUP_ORDER = ["work", "business", "side", "personal"];
+const GROUP_BTNS = [["all","All"],["work","Work"],["business","Business"],["side","Side project"],["personal","Personal"]];
+const REM_COLOR = "#ED7D31";
+const HOUR = 3600000, DAY = 24 * HOUR, TZ = "America/Chicago";
+const LS_HIDDEN = "botboard.demo.v2.hidden", LS_PREFS = "botboard.demo.v2.prefs", LS_THEME = "botboard.demo.v2.theme", LS_SORT = "botboard.demo.v2.sort";
+const LS_STATUS = "botboard.demo.v2.status", LS_MOVES = "botboard.demo.v2.moves", LS_NOTES = "botboard.demo.v2.actions";
+/* Demo mode: every click is saved in this browser's localStorage only. Nothing is sent anywhere.
+   To connect your own board, replace sendAction() with a POST to your bot's webhook. */
+
+function lsGet(k, f) { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : f; } catch (e) { return f; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+function ctParts(t) {
+  const p = new Intl.DateTimeFormat("en-US", { timeZone: TZ, year:"numeric", month:"numeric", day:"numeric", hour:"numeric", hourCycle:"h23" }).formatToParts(new Date(t));
+  const g = ty => Number((p.find(x => x.type === ty) || { value: "0" }).value);
+  return { y: g("year"), m: g("month"), d: g("day"), h: g("hour") };
+}
+function nextCtMidnight(now) {
+  const p = ctParts(now);
+  let t = Date.UTC(p.y, p.m - 1, p.d + 1, 6, 0, 0);
+  const q = ctParts(t);
+  if (q.h !== 0) t -= q.h * HOUR;
+  return t;
+}
+function fmtCT(v) {
+  const d = new Date(v);
+  return new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday:"short", month:"short", day:"numeric" }).format(d) + ", " +
+    new Intl.DateTimeFormat("en-US", { timeZone: TZ, hour:"numeric", minute:"2-digit" }).format(d) + " CT";
+}
+function ctKey(t) { return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year:"numeric", month:"2-digit", day:"2-digit" }).format(new Date(t)); }
+function waitMs(c, now) {
+  if (c.since) return now - new Date(c.since).getTime();
+  if (c.sinceBefore) return now - new Date(c.sinceBefore + "T00:00:00-06:00").getTime();
+  return null;
+}
+function ageText(c, now) {
+  const ms = waitMs(c, now); if (ms === null) return null;
+  const plus = c.sinceBefore ? "+" : "";
+  if (ms < HOUR) return "<1h";
+  if (ms < DAY) return Math.floor(ms / HOUR) + "h" + plus;
+  return Math.floor(ms / DAY) + "d" + plus;
+}
+function dueSoon(c, now) { return !!c.due && c.col !== "done" && new Date(c.due).getTime() - now <= 2 * DAY; }
+function isUrgent(c, now) {
+  if (c.col === "done" || c.col === "reminders") return false;
+  if (dueSoon(c, now)) return true;
+  const ms = waitMs(c, now);
+  return c.col === "waiting" && ms !== null && ms > 3 * DAY;
+}
+function isToday(c, now) {
+  if (c.col === "done") return false;
+  if (c.col === "reminders" || isUrgent(c, now)) return true;
+  return !!c.due && ctKey(new Date(c.due).getTime()) <= ctKey(now);
+}
+function hiddenState(id, now) {
+  const h = S.hidden[id]; if (!h) return null;
+  if (h.type === "snooze" && (h.until || 0) <= now) return null;
+  return h;
+}
+function isDismissed(id) {
+  const h = S.hidden[id]; return !!(h && h.type === "dismiss");
+}
+function snoozeState(id, now) {
+  const h = S.hidden[id];
+  if (h && h.type === "snooze" && (h.until || 0) > now) return h;
+  return null;
+}
+function cardCreatedMs(c) {
+  const raw = c.created || c.since || c.sinceBefore;
+  if (!raw) return 0;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return new Date(raw + "T12:00:00-06:00").getTime();
+  const t = new Date(raw).getTime();
+  return isNaN(t) ? 0 : t;
+}
+function fmtCardDate(c, now) {
+  const ms = cardCreatedMs(c);
+  if (!ms) return "";
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: TZ, month: "2-digit", day: "2-digit", year: "2-digit"
+  }).format(new Date(ms));
+}
+function initials(n) {
+  const w = n.replace(/[^A-Za-z' ]/g, " ").split(" ").filter(s => s.length);
+  return ((w[0] || "?").charAt(0) + (w[1] ? w[1].charAt(0) : "")).toUpperCase();
+}
+function thumb(c) {
+  const color = c.group ? GROUPS[c.group].color : REM_COLOR;
+  return '<div class="thumb" style="background:' + color + '">' + (c.col === "reminders" ? "⏰" : esc(initials(c.bot))) + '</div>';
+}
+
+/* ---------- state ---------- */
+const S = {
+  q: "", group: "all", todayOnly: false, showHidden: false, selected: null,
+  hidden: lsGet(LS_HIDDEN, {}),
+  prefs: lsGet(LS_PREFS, { font: 13, img: 40 }),
+  theme: lsGet(LS_THEME, "auto"),
+  sort: lsGet(LS_SORT, "oldest"),
+  status: lsGet(LS_STATUS, {}),
+  moves: lsGet(LS_MOVES, {}),
+};
+const mq = window.matchMedia("(prefers-color-scheme: dark)");
+function applyTheme() {
+  const dark = S.theme === "dark" || (S.theme === "auto" && mq.matches);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  document.querySelectorAll("[data-theme-btn]").forEach(b => b.classList.toggle("active", b.dataset.themeBtn === S.theme));
+  const nb = document.getElementById("nightBtn");
+  /* shows what a tap switches TO: moon in Day, sun in Night */
+  nb.innerHTML = (dark ? "☀" : "☾") + (S.theme === "auto" ? '<span class="auto mono">AUTO</span>' : "");
+  nb.title = (dark ? "Night on · tap for Day" : "Day on · tap for Night") + (S.theme === "auto" ? " (following your Mac)" : "") + " · long-press: Auto";
+}
+function setTheme(t) { S.theme = t; lsSet(LS_THEME, t); applyTheme(); }
+mq.addEventListener ? mq.addEventListener("change", applyTheme) : mq.addListener(applyTheme);
+function applyPrefs() {
+  document.body.style.setProperty("--font", S.prefs.font + "px");
+  document.body.style.setProperty("--img", S.prefs.img + "px");
+  document.body.classList.toggle("noimg", S.prefs.img <= 0);
+}
+
+
+/* ---------- two-way actions (board -> Chief) ---------- */
+function applyMoves() {
+  BOARD.cards.forEach(c => {
+    const m = S.moves[c.id]; if (!m) return;
+    if (m.from !== c.col) { delete S.moves[c.id]; return; }   /* Chief already moved it: the board's own data wins */
+    c.col = m.to;
+  });
+  lsSet(LS_MOVES, S.moves);
+}
+function moveLocal(c, to) { if (!S.moves[c.id]) S.moves[c.id] = { from: c.col, to: to, at: Date.now() }; else S.moves[c.id].to = to; c.col = to; lsSet(LS_MOVES, S.moves); }
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById("toast"); if (!t) return;
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 3200);
+}
+const DEMO_MSG = "Demo mode — in your own board this posts to your bot's webhook";
+function setStatus(cardId, state, action, err) {
+  S.status[cardId] = { state: state, action: action, at: Date.now(), err: err || "" };
+  lsSet(LS_STATUS, S.status);
+}
+function statusPill(cardId, withAction) {
+  const s = S.status[cardId]; if (!s) return "";
+  if (Date.now() - s.at > DAY) return "";
+  return '<span class="pill sent mono" title="' + esc((s.action || "") + " · saved locally · " + fmtCT(s.at)) + '">' + esc((withAction ? s.action + " " : "") + "saved locally").toUpperCase() + "</span>";
+}
+function updateChiefPill() {
+  const el = document.getElementById("chiefPill"); if (el) el.style.display = "none";
+}
+function sendAction(payload) {
+  const p = Object.assign({ source: "bot-board-demo", at: new Date().toISOString() }, payload);
+  const log = lsGet(LS_NOTES, []);
+  log.push(p);
+  lsSet(LS_NOTES, log.slice(-80));
+  setStatus(p.cardId, "sent", p.action);
+  showToast((p.action || "action").replace(/^./, ch => ch.toUpperCase()) + " · " + DEMO_MSG);
+}
+
+/* ---------- render ---------- */
+function render() {
+  const now = Date.now();
+  const all = BOARD.cards;
+  const hiddenCount = all.filter(c => isDismissed(c.id)).length;
+  const waiting = all.filter(c => !isDismissed(c.id) && !snoozeState(c.id, now) && c.col === "waiting");
+  const urgent = waiting.filter(c => isUrgent(c, now)).length;
+  document.getElementById("count").textContent = waiting.length + " need you · " + urgent + " urgent";
+  document.getElementById("sub").textContent = "click a card for details · updated " + fmtCT(BOARD.updated) + " · sample data";
+  document.getElementById("hiddenBtn").textContent = "Hidden (" + hiddenCount + ")";
+  document.getElementById("hiddenBtn").classList.toggle("active", S.showHidden);
+  document.getElementById("today").classList.toggle("active", S.todayOnly);
+  const sortBtn = document.getElementById("sortBtn");
+  if (sortBtn) {
+    sortBtn.textContent = S.sort === "newest" ? "Newest ↓" : "Oldest ↑";
+    sortBtn.classList.toggle("active", S.sort === "newest");
+  }
+  document.getElementById("banner").style.display = S.showHidden ? "" : "none";
+  document.querySelectorAll("[data-group]").forEach(b => b.classList.toggle("active", b.dataset.group === S.group));
+
+  const needle = S.q.trim().toLowerCase();
+  const visible = all.filter(c => {
+    const dis = isDismissed(c.id);
+    if (S.showHidden ? !dis : dis) return false;
+    if (S.group !== "all" && c.group !== undefined && c.group !== S.group) return false;
+    if (S.todayOnly && !isToday(c, now)) return false;
+    if (!needle) return true;
+    return [c.bot, c.title, c.summary, c.next, c.schedule || "", ...c.context].join(" ").toLowerCase().includes(needle);
+  });
+
+  const idxMap = new Map(all.map((c, idx) => [c.id, idx]));
+  const html = COLS.map(col => {
+    const list = visible.filter(c => c.col === col.key).sort((a, b) => {
+      const snA = snoozeState(a.id, now), snB = snoozeState(b.id, now);
+      if (!!snA !== !!snB) return snA ? 1 : -1;
+      if (snA && snB) {
+        const sat = (snA.at || 0) - (snB.at || 0);
+        if (sat) return sat;
+      }
+      const da = cardCreatedMs(a), db = cardCreatedMs(b);
+      if (da !== db) return S.sort === "newest" ? db - da : da - db;
+      return (idxMap.get(a.id) || 0) - (idxMap.get(b.id) || 0);
+    });
+    const cards = list.map(c => {
+      const urg = isUrgent(c, now), age = ageText(c, now), sn = snoozeState(c.id, now), dis = isDismissed(c.id);
+      const cDate = fmtCardDate(c, now);
+      const meta = [];
+      if (c.col === "reminders") meta.push((c.schedule || "") + " · recurring");
+      else { meta.push(c.group ? GROUPS[c.group].label : "Chief"); if (age && c.col !== "done") meta.push((c.col === "waiting" ? "waiting " : "open ") + age); }
+      const tags = (urg ? '<span class="tag urgent mono">URGENT</span>' : "") + (c.money ? '<span class="tag money mono">$</span>' : "") + statusPill(c.id, true) +
+        (dis ? '<span class="tag hid mono">DISMISSED</span>' : "") +
+        (sn ? '<span class="tag snoozed-tag mono" title="Snoozed until ' + esc(fmtCT(sn.until || 0)) + '">SNOOZED 24H</span>' : "");
+      const cardCls = "card" + (c.col === "done" || dis ? " faded" : "") + (sn ? " snoozed" : "");
+      return '<div class="' + cardCls + '" tabindex="0" role="button" data-id="' + c.id + '" style="border-left-color:' + (c.group ? GROUPS[c.group].color : REM_COLOR) + '">' +
+        '<div class="card-head">' +
+          '<div class="cdate mono" title="Created ' + esc(c.created || "") + '">' + esc(cDate) + '</div>' +
+          '<div class="card-btns">' +
+            '<button type="button" class="cbtn cbtn-snooze mono' + (sn ? " active" : "") + '" data-card-act="snooze" data-card-id="' + c.id + '" title="' + (sn ? "Snoozed until " + esc(fmtCT(sn.until || 0)) + " · click to reset 24h" : "Snooze 24 hours (moves to bottom)") + '" aria-label="Snooze 24 hours">24</button>' +
+            '<button type="button" class="cbtn cbtn-dismiss mono" data-card-act="dismiss" data-card-id="' + c.id + '" title="Dismiss card" aria-label="Dismiss card">X</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="top">' + thumb(c) + '<div class="who"><div class="bot">' + esc(c.bot) + '</div><div class="meta">' + esc(meta.join(" · ")) + "</div>" +
+        (tags ? '<div class="tags">' + tags + "</div>" : "") + "</div></div>" +
+        '<div class="body"><div class="ttl">' + esc(c.title) + '</div><div class="sum">' + esc(c.summary) + "</div>" +
+        (c.due ? '<div class="due mono' + (dueSoon(c, now) ? " soon" : "") + '">' + esc((c.dueNote || "due") + " " + fmtCT(c.due)) + "</div>" : "") +
+        "</div></div>";
+    }).join("");
+    const empty = list.length ? "" : '<div class="empty mono">' + (S.q || S.todayOnly || S.group !== "all" ? "No matches" : S.showHidden ? "Nothing hidden here" : "All clear") + "</div>";
+    return '<section class="col"><div class="colhead" style="background:' + col.color + ";color:" + col.ink + '"><div class="n">' + col.label + '</div><div class="c mono">' + list.length + "</div></div>" +
+      '<div class="colbody">' + empty + cards + "</div></section>";
+  }).join("");
+  const board = document.getElementById("board");
+  const scrolls = Array.from(board.querySelectorAll(".colbody")).map(e => e.scrollTop);
+  board.innerHTML = html;
+  board.querySelectorAll(".colbody").forEach((e, i) => { e.scrollTop = scrolls[i] || 0; });
+  renderDrawer();
+}
+
+function drawerDraft() {
+  const d = document.getElementById("drawer"), a = document.activeElement, out = { scroll: d.scrollTop, vals: {}, focus: null };
+  d.querySelectorAll("textarea, select").forEach(el => { out.vals[el.id] = el.value; });
+  if (a && a.id && d.contains(a)) out.focus = { id: a.id, s: a.selectionStart, e: a.selectionEnd };
+  return out;
+}
+function drawerRestore(dr) {
+  const d = document.getElementById("drawer");
+  Object.keys(dr.vals).forEach(id => { const el = document.getElementById(id); if (el && d.contains(el)) el.value = dr.vals[id]; });
+  d.scrollTop = dr.scroll;
+  if (dr.focus) { const el = document.getElementById(dr.focus.id); if (el) { el.focus(); try { el.setSelectionRange(dr.focus.s, dr.focus.e); } catch (e) {} } }
+}
+const NO_APPROVE = "A click here never approves a merge, payment or send. Those still go through chat.";
+function renderBoardDrawer() {
+  document.getElementById("drawer").innerHTML =
+    '<div class="dhead"><div class="l"><div style="min-width:0"><div class="crumb mono">Whole board</div><div class="dt">Message Chief</div></div></div><button class="btn small" data-act="close" title="Close">✕</button></div>' +
+    '<div class="acts" style="border-top:none;padding-top:0"><div class="k mono">NOTE OR QUESTION FOR CHIEF</div>' +
+    '<textarea id="boardText" placeholder="Anything about the board as a whole…" maxlength="2000"></textarea>' +
+    '<div class="sendrow"><button class="btn" data-act="board-note">Send note</button><button class="btn" data-act="board-ask">Ask Chief</button>' + statusPill("board", true) + '</div>' +
+    '<div class="fine mono">' + NO_APPROVE + '</div></div>';
+}
+function renderDrawer() {
+  const scrim = document.getElementById("scrim");
+  if (S.selected === "board") { const dr = drawerDraft(); renderBoardDrawer(); drawerRestore(dr); scrim.classList.add("open"); return; }
+  const c = BOARD.cards.find(x => x.id === S.selected);
+  if (!c) { scrim.classList.remove("open"); return; }
+  const dr = drawerDraft();
+  const now = Date.now();
+  const h = hiddenState(c.id, now);
+  const colLabel = COLS.find(x => x.key === c.col).label;
+  const age = ageText(c, now);
+  const facts = [];
+  if (c.schedule) facts.push("<span>" + esc(c.schedule) + " · recurring until you remove it</span>");
+  if (age && c.col !== "done" && c.col !== "reminders") facts.push("<span>" + (c.col === "waiting" ? "waiting " : "open ") + age + (c.since ? " (since " + esc(fmtCT(c.since)) + ")" : " (since before " + esc(c.sinceBefore) + ")") + "</span>");
+  if (c.due) facts.push('<span style="color:' + (dueSoon(c, now) ? "var(--dangerInk)" : "var(--dim)") + '">' + esc((c.dueNote || "deadline") + " " + fmtCT(c.due)) + "</span>");
+  if (c.money) facts.push('<span style="color:var(--goldInk)">$ financial</span>');
+  if (isUrgent(c, now)) facts.push('<span style="color:var(--dangerInk)">URGENT</span>');
+  const moveOpts = COLS.filter(x => x.key !== c.col).map(x => '<option value="' + x.key + '">' + esc(x.label) + "</option>").join("");
+  const actsHtml =
+    '<div class="acts"><div class="k mono">TELL CHIEF ' + statusPill(c.id, true) + "</div>" +
+    '<div class="row">' + (c.col !== "done" ? '<button class="btn" data-act="done" title="Tell Chief this is finished">Mark done</button>' : "") +
+    '<select id="moveSel" aria-label="Move to column">' + moveOpts + '</select><button class="btn" data-act="move">Move to…</button></div>' +
+    '<textarea id="noteText" placeholder="Note to Chief: a correction, e.g. already invited, or call moved to Friday" maxlength="2000"></textarea>' +
+    '<div class="sendrow"><button class="btn" data-act="note">Note to Chief</button></div>' +
+    '<textarea id="askText" placeholder="Ask Chief a question about this card" maxlength="2000"></textarea>' +
+    '<div class="sendrow"><button class="btn" data-act="ask">Ask Chief</button></div>' +
+    '<div class="fine mono">' + NO_APPROVE + "</div></div>";
+  document.getElementById("drawer").innerHTML =
+    '<div class="dhead"><div class="l">' + thumb(c) + '<div style="min-width:0"><div class="crumb mono">' + esc(c.bot) + " · " + colLabel + (c.group ? " · " + GROUPS[c.group].label : "") + '</div><div class="dt">' + esc(c.title) + "</div></div></div>" +
+    '<button class="btn small" data-act="close" title="Close">✕</button></div>' +
+    (h
+      ? '<div class="row"><button class="btn primary" data-act="restore">' + (h.type === "dismiss" ? "Restore card" : "Unsnooze") + '</button><span class="note mono">' + (h.type === "dismiss" ? "Dismissed " + esc(fmtCT(h.at)) : "Snoozed until " + esc(fmtCT(h.until || 0))) + "</span></div>"
+      : '<div class="row"><button class="btn primary" data-act="snooze">Snooze 24h</button><span class="note mono">moves to bottom · until ' + esc(fmtCT(now + DAY)) + "</span></div>") +
+    (facts.length ? '<div class="facts mono">' + facts.join("") + "</div>" : "") +
+    '<div style="color:var(--dim)">' + esc(c.summary) + "</div>" +
+    (c.context.length ? '<ul class="d-ctx">' + c.context.map(t => "<li>" + esc(t) + "</li>").join("") + "</ul>" : "") +
+    '<div class="next"><div class="k mono">NEXT STEP</div><div>' + esc(c.next) + "</div></div>" +
+    actsHtml +
+    (c.links && c.links.length ? '<div class="srcs"><div class="k mono">SOURCES</div>' + c.links.map(l => '<a class="lnk" href="' + esc(l.href) + '" target="_blank" rel="noopener noreferrer">' + esc(l.title) + ' <span class="site mono">· ' + esc(l.site) + "</span></a>").join("") + "</div>" : "") +
+    '<div class="chat"><button type="button" class="btn small" data-act="chat">Open ' + esc(c.bot) + ' chat →</button><div class="fine mono">Demo only: chats do not open from this page. On your own board, this opens a chat with the bot. Buttons here only notify your bot; emails, replies, payments and bookings go out only after you approve them.</div></div>' +
+    (h ? "" : '<div class="row dismiss"><button class="btn danger" data-act="dismiss">Dismiss</button><span class="fine mono">hides it for good · restore any time from Hidden</span></div>');
+  drawerRestore(dr);
+  scrim.classList.add("open");
+}
+
+/* ---------- events ---------- */
+document.getElementById("groups").innerHTML = GROUP_BTNS.map(([v, l]) => '<button class="btn" data-group="' + v + '">' + l + "</button>").join("");
+document.addEventListener("click", e => {
+  const t = e.target.closest("button, .card, #scrim");
+  if (!t) return;
+  if (t.dataset.themeBtn) { setTheme(t.dataset.themeBtn); return; }
+  if (t.id === "nightBtn") {
+    if (longPressed) { longPressed = false; return; }
+    setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"); return;
+  }
+  if (t.dataset.bump) {
+    const d = Number(t.dataset.d);
+    if (t.dataset.bump === "font") S.prefs.font = Math.max(10, Math.min(20, S.prefs.font + d));
+    else S.prefs.img = Math.max(0, Math.min(88, S.prefs.img + d));
+    lsSet(LS_PREFS, S.prefs); applyPrefs(); return;
+  }
+  if (t.id === "sortBtn") { S.sort = S.sort === "newest" ? "oldest" : "newest"; lsSet(LS_SORT, S.sort); render(); return; }
+  if (t.dataset.cardAct) {
+    e.stopPropagation();
+    const cid = t.dataset.cardId;
+    const cardObj = BOARD.cards.find(x => x.id === cid);
+    if (!cardObj) return;
+    const base = { cardId: cardObj.id, cardTitle: cardObj.title };
+    if (t.dataset.cardAct === "snooze") {
+      const now = Date.now(), until = now + DAY;
+      S.hidden[cid] = { type: "snooze", until: until, at: now };
+      sendAction(Object.assign({ action: "snooze", hours: 24, until: new Date(until).toISOString() }, base));
+    } else if (t.dataset.cardAct === "dismiss") {
+      S.hidden[cid] = { type: "dismiss", at: Date.now() };
+      sendAction(Object.assign({ action: "dismiss" }, base));
+    }
+    lsSet(LS_HIDDEN, S.hidden);
+    render();
+    return;
+  }
+  if (t.dataset.group) { S.group = t.dataset.group; render(); return; }
+  if (t.id === "today") { S.todayOnly = !S.todayOnly; render(); return; }
+  if (t.id === "hiddenBtn") { S.showHidden = !S.showHidden; render(); return; }
+  if (t.classList.contains("card")) { S.selected = t.dataset.id; renderDrawer(); return; }
+  const act = t.dataset.act, id = S.selected;
+  if (act === "close" || t.id === "scrim") { S.selected = null; renderDrawer(); return; }
+  if (t.id === "msgChief") { S.selected = "board"; renderDrawer(); return; }
+  const c = BOARD.cards.find(x => x.id === id);
+  const val = el => (document.getElementById(el) || { value: "" }).value.trim();
+  if (act === "board-note" || act === "board-ask") {
+    const text = val("boardText"); if (!text) return;
+    sendAction({ action: act === "board-ask" ? "ask" : "note", cardId: "board", cardTitle: "Board (general message)", text: text });
+    document.getElementById("boardText").value = ""; renderDrawer(); return;
+  }
+  if (!c) return;
+  const base = { cardId: c.id, cardTitle: c.title };
+  if (act === "note" || act === "ask") {
+    const text = val(act + "Text"); if (!text) return;
+    sendAction(Object.assign({ action: act, text: text }, base));
+    document.getElementById(act + "Text").value = ""; renderDrawer(); return;
+  }
+  if (act === "chat") { showToast("Demo mode — on your own board this opens a chat with " + c.bot); return; }
+  if (act === "done") { sendAction(Object.assign({ action: "done" }, base)); moveLocal(c, "done"); S.selected = null; render(); return; }
+  if (act === "move") {
+    const to = val("moveSel"); if (!to || to === c.col) return;
+    sendAction(Object.assign({ action: "move", column: to }, base)); moveLocal(c, to); S.selected = null; render(); return;
+  }
+  if (act === "snooze") { const now = Date.now(), until = now + DAY; S.hidden[id] = { type: "snooze", until: until, at: now }; sendAction(Object.assign({ action: "snooze", hours: 24, until: new Date(until).toISOString() }, base)); }
+  else if (act === "dismiss") { S.hidden[id] = { type: "dismiss", at: Date.now() }; sendAction(Object.assign({ action: "dismiss" }, base)); }
+  else if (act === "restore") { delete S.hidden[id]; sendAction(Object.assign({ action: "restore" }, base)); }
+  else return;
+  lsSet(LS_HIDDEN, S.hidden); S.selected = null; render();
+});
+document.getElementById("drawer").addEventListener("click", e => { if (!e.target.closest("button")) e.stopPropagation(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && S.selected) { S.selected = null; renderDrawer(); return; }
+  const card = e.target.closest && e.target.closest(".card");
+  if (card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); S.selected = card.dataset.id; renderDrawer(); }
+});
+let lpTimer = null, longPressed = false;
+const nightBtn = document.getElementById("nightBtn");
+nightBtn.addEventListener("pointerdown", () => { longPressed = false; clearTimeout(lpTimer); lpTimer = setTimeout(() => { longPressed = true; setTheme("auto"); }, 600); });
+["pointerup", "pointerleave", "pointercancel"].forEach(ev => nightBtn.addEventListener(ev, () => clearTimeout(lpTimer)));
+nightBtn.addEventListener("contextmenu", e => e.preventDefault());
+document.getElementById("q").addEventListener("input", e => { S.q = e.target.value; render(); });
+
+/* ---------- auto-reload ---------- */
+const LS_REFRESH = "botboard.demo.v2.refreshSec";
+const REFRESH_MIN = 30, REFRESH_DEFAULT = 900;
+let refreshSec = Number(lsGet(LS_REFRESH, REFRESH_DEFAULT));
+if (!(refreshSec === 0 || refreshSec >= REFRESH_MIN)) refreshSec = REFRESH_DEFAULT;
+let remaining = refreshSec;
+const rIn = document.getElementById("refreshIn"), rLeft = document.getElementById("refreshLeft");
+function hms(t) { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), x = t % 60; return [h, m, x].map(n => String(n).padStart(2, "0")).join(":"); }
+function parseHms(v) {
+  const m = /^\s*(\d{1,2}):([0-5]\d):([0-5]\d)\s*$/.exec(v);
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : null;
+}
+function isPaused() { return !!S.selected || document.activeElement === rIn; }
+function showLeft() {
+  rLeft.classList.remove("paused");
+  if (refreshSec === 0) { rLeft.textContent = "off"; return; }
+  if (isPaused()) { rLeft.textContent = "paused"; rLeft.classList.add("paused"); return; }
+  const t = remaining;
+  rLeft.textContent = "in " + (t >= 3600 ? hms(t) : hms(t).slice(3));
+}
+function commitRefresh() {
+  const v = parseHms(rIn.value);
+  if (v === null || (v !== 0 && v < REFRESH_MIN)) {
+    rIn.classList.add("bad");
+    rIn.title = v === null ? "Use hh:mm:ss, e.g. 00:15:00" : "Minimum is 00:00:30 (00:00:00 turns it off)";
+    return false;
+  }
+  rIn.classList.remove("bad"); rIn.title = "";
+  refreshSec = v; remaining = v; lsSet(LS_REFRESH, v); rIn.value = hms(v); showLeft();
+  return true;
+}
+rIn.value = hms(refreshSec);
+rIn.addEventListener("keydown", e => { if (e.key === "Enter") { if (commitRefresh()) rIn.blur(); } else if (e.key === "Escape") { rIn.value = hms(refreshSec); rIn.classList.remove("bad"); rIn.blur(); } });
+rIn.addEventListener("input", () => rIn.classList.remove("bad"));
+rIn.addEventListener("focus", showLeft);
+rIn.addEventListener("blur", () => { if (!commitRefresh()) { rIn.value = hms(refreshSec); rIn.classList.remove("bad"); } showLeft(); });
+document.getElementById("reloadNow").addEventListener("click", () => location.reload());
+setInterval(() => {
+  if (refreshSec > 0 && !isPaused()) { remaining--; if (remaining <= 0) { location.reload(); return; } }
+  showLeft();
+}, 1000);
+showLeft();
+
+applyMoves(); applyTheme(); applyPrefs(); render(); updateChiefPill();
+setInterval(render, 60000);
+</script>
+</body>
+</html>
